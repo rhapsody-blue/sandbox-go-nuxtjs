@@ -19,7 +19,27 @@ docker compose up --build
 | <http://localhost:8083> | Swagger UI for `openapi/openapi.yaml` ("Try it out" goes through its own `/api` proxy) |
 | `localhost:5438` | PostgreSQL (`postgres` / `postgres`, database `sandbox_go_nuxtjs_development`) |
 
-The API rebuilds and restarts on Go changes (air); the SPA hot-reloads (Vite).
+The API applies pending migrations on start, then rebuilds and restarts on Go changes (air); the SPA hot-reloads (Vite).
+
+## Database
+
+Load the three sample tasks (safe to run again; existing titles are skipped):
+
+```sh
+docker compose run --rm api make seed
+```
+
+Apply migrations by hand, or check their status:
+
+```sh
+docker compose run --rm api make migrate
+```
+
+```sh
+docker compose run --rm api make migrate-status
+```
+
+Migrations live in `api/db/migrations` (goose SQL files), queries in `api/db/queries` (sqlc).
 
 ## Tests
 
@@ -31,7 +51,7 @@ docker compose --profile test run --rm test
 
 Pass `go test` arguments to run a subset, e.g. `docker compose --profile test run --rm test -run TestHealth ./internal/httpapi`.
 
-Vet and test without the test database:
+Vet and test without the test database (the database tests skip):
 
 ```sh
 docker compose run --rm --no-deps api make check
@@ -39,7 +59,7 @@ docker compose run --rm --no-deps api make check
 
 ## Code generation
 
-After editing `openapi/openapi.yaml`, regenerate both sides and commit the results:
+After editing `openapi/openapi.yaml`, `api/db/queries`, or `api/db/migrations`, regenerate and commit the results. `make generate` runs oapi-codegen and sqlc; `pnpm generate:api` updates the SPA's types from the contract:
 
 ```sh
 docker compose run --rm --no-deps api make generate
@@ -63,5 +83,5 @@ docker compose run --rm --no-deps web pnpm install
 | --- | --- | --- |
 | `PORT` | `8080` | Listen port inside the container |
 | `LOG_LEVEL` | `info` (`debug` in Compose) | `debug`, `info`, `warn`, or `error` |
-| `DATABASE_URL` | set by Compose | PostgreSQL connection string |
-| `TEST_DATABASE_URL` | set by Compose | Connection string of the test database |
+| `DATABASE_URL` | set by Compose (required) | PostgreSQL connection string |
+| `TEST_DATABASE_URL` | set by the `test` service only | Test database; the database tests skip without it |

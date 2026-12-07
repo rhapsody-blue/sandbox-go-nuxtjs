@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,8 +12,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/rhapsody-blue/sandbox-go-nuxtjs/api/internal/config"
 	"github.com/rhapsody-blue/sandbox-go-nuxtjs/api/internal/httpapi"
+	"github.com/rhapsody-blue/sandbox-go-nuxtjs/api/internal/task"
 )
 
 func main() {
@@ -32,9 +36,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if cfg.DatabaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	// The pool connects lazily, so the API starts even if PostgreSQL is not
+	// up yet; task requests fail with 500 until it is.
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("invalid DATABASE_URL: %w", err)
+	}
+	defer pool.Close()
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewHandler(),
+		Handler:           httpapi.NewHandler(task.NewRepository(pool)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

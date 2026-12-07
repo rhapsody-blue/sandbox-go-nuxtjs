@@ -9,7 +9,7 @@ import (
 
 func TestHealth(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	NewHandler(nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -29,7 +29,7 @@ func TestUnknownRouteReturnsJSONNotFound(t *testing.T) {
 		{http.MethodGet, "/"},
 	} {
 		rec := httptest.NewRecorder()
-		NewHandler().ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		NewHandler(nil).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
 
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, rec.Code, http.StatusNotFound)

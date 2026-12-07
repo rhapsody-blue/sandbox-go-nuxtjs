@@ -118,13 +118,27 @@ export interface components {
         };
     };
     responses: {
-        /** @description Request validation failed ("Request validation failed") or the JSON body is malformed ("Malformed JSON in request body") */
+        /**
+         * @description Request validation failed ("Request validation failed", with an issue per
+         *     invalid field; a body that is not a JSON object gets one issue with an
+         *     empty path, "Expected an object") or the JSON body is malformed
+         *     ("Malformed JSON in request body").
+         */
         BadRequest: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Error"];
+            };
+        };
+        /** @description The request body exceeds 1 MiB ("Request body too large") */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Task not found ("Task not found") */
@@ -217,6 +231,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -272,6 +287,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["InternalServerError"];
         };
     };

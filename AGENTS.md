@@ -24,7 +24,7 @@ Where things come from:
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Compose, API skeleton (`/api/health`), Nuxt skeleton (layout, dev proxy), OpenAPI contract and code generation | Done |
-| 1 | Task CRUD API (migration, sqlc, validation, seed) and Go integration tests | |
+| 1 | Task CRUD API (migration, sqlc, validation, seed) and Go integration tests | Done |
 | 2 | Nuxt CRUD screens ported from the inertia sandbox, Vitest | |
 | 3 | Lint / vulnerability checks, generated-code drift checks, docs | |
 
@@ -36,40 +36,59 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
 - `status` is `TODO` / `IN_PROGRESS` / `DONE`, labeled "To do" / "In progress" / "Done".
 - The title is trimmed, then required with 1–200 characters. The description is optional, with at most 2000 characters. Status is set only when editing.
 - Unknown, malformed (non-UUID), and deleted task IDs all return 404 "Task not found".
+- API error bodies and messages follow the Hono and axum backends: "Request validation failed" with `issues` (`path`, `message`), "Malformed JSON in request body", "Task not found", "Not Found", "Internal Server Error". Timestamps are UTC with millisecond precision (`2026-12-02T12:00:00.123Z`, JavaScript's `toISOString()`).
 
 ## Runtime and dependencies
 
 - Everything runs in Docker Compose; the host needs neither Go nor Node.js.
 - Compose services:
-  - `api`: `air` rebuilds and restarts the API on Go changes (polling, so it works on any bind mount). Host port 3007, container port 8080.
+  - `api`: applies pending migrations (`make migrate`), then `air` rebuilds and restarts the API on Go changes (polling, so it works on any bind mount). Host port 3007, container port 8080.
   - `web`: `pnpm install --frozen-lockfile && pnpm dev`. Host port 3006, container port 3000. Nitro's `devProxy` forwards `/api` to `API_PROXY_TARGET` (`http://api:8080/api`), so the browser uses one origin and the API needs no CORS.
   - `postgres`: PostgreSQL 17, host port 5438, database `sandbox_go_nuxtjs_development`.
   - `postgres-test` (profile `test`): throwaway database on tmpfs, no host port.
-  - `openapi`: Swagger UI on host port 8083. Its nginx template (`docker/openapi.conf.template`, from `sandbox-swift-axum`) proxies `/api/` to `api:8080`.
-  - `test` (profile `test`): runs `go test` with the given arguments (default `./...`) against `postgres-test`.
+  - `openapi`: Swagger UI on host port 8083. Its nginx template (`docker/openapi.conf.template`, from `sandbox-swift-axum`) proxies `/api/` to `api:8080`. The `openapi/` directory is mounted, not the file: a single-file bind mount keeps serving the old inode (or nothing) after an editor replaces `openapi.yaml`.
+  - `test` (profile `test`): runs `go test -p 1` with the given arguments (default `./...`) against `postgres-test`. Only this service sets `TEST_DATABASE_URL`; without it the database tests skip, so `make check` in the `api` container runs just the rest.
 - Caches live in named volumes: `go_mod` (`/go/pkg/mod`), `go_build` (`/root/.cache/go-build`), `web_node_modules`, and `pnpm_store` (`pnpm_config_store_dir=/pnpm-store`, so pnpm never creates a store inside the bind mount).
-- `api/Dockerfile.dev` pins Go (`golang:1.27.4-bookworm`) and installs `air`, `oapi-codegen`, `goose`, and `sqlc` with `go install`. They are not `tool` directives in `go.mod`, so their large dependency graphs stay out of the API module.
+- `api/Dockerfile.dev` pins Go (`golang:1.27.4-bookworm`) and installs `air`, `oapi-codegen`, `goose`, and `sqlc` with `go install`. They are not `tool` directives in `go.mod`, so their large dependency graphs stay out of the API module. The goose library is a regular dependency only because the tests apply migrations with it.
 - `web/Dockerfile.dev` pins Node.js 26 and installs pnpm with npm (Node.js 25+ ships no Corepack). `web/pnpm-workspace.yaml` allows only esbuild's install script.
 - TypeScript is pinned to 6.0 (as in `sandbox-rails-vuejs-inertia`) because `vue-tsc` (Volar, `typescript <7`) does not support TypeScript 7 yet. `openapi-typescript` 7 declares `typescript ^5.x` but produces the same output on 6, so `pnpm-workspace.yaml` allows 6 through `peerDependencyRules`.
 - `@types/node` is a dev dependency for `nuxt.config.ts` (`process.env`); `pnpm exec nuxi typecheck` type-checks the app and the config.
-- API environment: `PORT` (default 8080), `LOG_LEVEL` (`debug` / `info` / `warn` / `error`, default `info`; Compose sets `debug`), `DATABASE_URL`, `TEST_DATABASE_URL`.
+- API environment: `PORT` (default 8080), `LOG_LEVEL` (`debug` / `info` / `warn` / `error`, default `info`; Compose sets `debug`), `DATABASE_URL` (required), `TEST_DATABASE_URL` (tests only).
 
 ## API contract and code generation
 
 - `openapi/openapi.yaml` is OpenAPI **3.0.3** (not 3.1 like the Hono contract): oapi-codegen's parser handles 3.0 reliably. Nullable fields use `nullable: true` instead of `type: [..., "null"]`.
 - The task path parameter `id` is a plain string, so a non-UUID ID reaches the handler and returns 404 like a missing task (not a 400 from parameter parsing).
-- Go: `make generate` (in the `api` container) runs oapi-codegen with `api/oapi-codegen.yaml` and writes `api/internal/apigen/apigen.gen.go`: models, the strict server interface, and `net/http` routing. `nullable-type: true` turns optional nullable fields into `nullable.Nullable[T]`, so `PUT` can tell an omitted `description` from `null`.
+- Go: `make generate` (in the `api` container) runs oapi-codegen with `api/oapi-codegen.yaml` (models, `ServerInterface`, and `net/http` routing with path parameters, written to `api/internal/apigen/apigen.gen.go`) and sqlc (below).
+- The oapi-codegen **strict server is not used**: it decodes request bodies into typed structs before the handler runs, so `{"title": 1}` would become "Malformed JSON" instead of the field issue "Title must be a string" that the axum backend returns. Handlers read the body and call `task.ParseCreate` / `task.ParseUpdate`, which decode it as `map[string]json.RawMessage`. That is also how `PUT` tells an omitted `description` from `null`.
+- Responses use hand-written structs in `internal/httpapi/response.go` instead of `apigen.Task`, for the millisecond timestamp format and the `path`-then-`message` key order of issues. Keep them in step with the contract.
 - Nuxt: `pnpm generate:api` runs openapi-typescript and writes `web/app/types/api.d.ts`. `web/app/utils/api.ts` wraps it in an `openapi-fetch` client with `baseUrl: '/api'`.
 - Generated files are committed. After editing the contract, run both generators in the same change.
 
+## Database
+
+- `api/db/migrations/*.sql`: goose migrations (`-- +goose Up` / `Down`). `make migrate` applies them to `DATABASE_URL`; the `api` service runs it on start. `api/db/migrations.go` embeds them for the tests.
+- `tasks`: `id uuid` (`gen_random_uuid()`), `title text`, `description text NULL`, `status` (default `TODO`), `priority` (default `MEDIUM`, no UI), `due_date timestamptz NULL` (no UI), `created_at`, `updated_at`. CHECK constraints mirror the validation limits (title 1–200 characters, description ≤ 2000, status and priority values); index on `created_at DESC`.
+- `api/db/queries/tasks.sql`: sqlc queries, generated into `internal/dbgen` (`sqlc.yaml`: pgx/v5, `uuid.UUID`, `time.Time`, pointers for NULL). `UpdateTask` is one statement: `COALESCE` keeps omitted title / status, and `set_description` decides whether `description` (possibly NULL) is written. `updated_at` is set in the query (no trigger).
+- `cmd/seed` (`make seed`) inserts the three sample tasks shared with the other sandboxes, one second apart; titles that exist are skipped.
+
 ## API structure (`api/`)
 
-- `cmd/api/main.go`: loads config, sets the default `slog` text logger, runs `http.Server` with timeouts, and shuts down gracefully on SIGINT / SIGTERM.
+- `cmd/api/main.go`: loads config, sets the default `slog` text logger, opens a `pgxpool` (lazy connect), runs `http.Server` with timeouts, and shuts down gracefully on SIGINT / SIGTERM.
 - `internal/config`: environment variables.
-- `internal/apigen`: generated code only. Never edit it by hand.
+- `internal/apigen`, `internal/dbgen`: generated code only. Never edit them by hand.
+- `internal/task`: the domain, independent of HTTP.
+  - `task.go`: `Status` (`TODO` / `IN_PROGRESS` / `DONE`) and `Task`.
+  - `input.go`: `ParseCreate` / `ParseUpdate` turn a raw body into `CreateInput` / `UpdateInput`, or return `ErrMalformedJSON` (invalid JSON) or `*ValidationError` with every issue (a non-object body is one issue with an empty path, "Expected an object"). Titles are trimmed and counted in code points (`utf8.RuneCountInString`, like `char_length`); descriptions are kept as sent; unknown keys are ignored; `null` is accepted only for the update's description.
+  - `repository.go`: `Repository` over the sqlc queries. A non-UUID ID is `ErrNotFound` before any query, so PostgreSQL never sees it; `pgx.ErrNoRows` and zero deleted rows are `ErrNotFound` too. An empty update returns the task unchanged.
 - `internal/httpapi`:
-  - `router.go`: `NewHandler()` mounts the generated routes under `/api` on a `http.ServeMux` and adds a catch-all that returns JSON 404 `{"error":"Not Found"}` (also for known paths with an unsupported method, like Hono). Request body decode errors become 400 `{"error":"Malformed JSON in request body"}`; handler errors become 500 `{"error":"Internal Server Error"}` and are logged.
-  - `server.go`: `Server` implements `apigen.StrictServerInterface`. In Phase 0 the task operations return an error (500); Phase 1 implements them.
+  - `router.go`: `NewHandler(TaskStore)` mounts the generated routes under `/api` on a `http.ServeMux`, adds a catch-all JSON 404 `{"error":"Not Found"}` (also for known paths with an unsupported method, like Hono), and wraps everything in the middlewares.
+  - `server.go`: `Server` implements `apigen.ServerInterface` on a `TaskStore` (the repository, or a fake in tests). `PUT` validates the body before looking up the task. `writeFailure` maps errors to 400 / 413 / 404, and anything else to a logged 500 "Internal Server Error".
+  - `middleware.go`: request log (one `slog` line per request), panic recovery (500), security headers (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`), and a 1 MiB body limit (413 "Request body too large").
+  - `response.go`: response structs, timestamp formatting, and the shared error messages.
+- Tests:
+  - `internal/task/input_test.go`: parsing and validation (no database).
+  - `internal/httpapi/*_test.go`: HTTP tests through `NewHandler` with `httptest`, against PostgreSQL via `internal/testdb` (migrates once with goose, then `TRUNCATE tasks` per test). They mirror `sandbox-swift-axum`'s `tests/tasks.rs`. `failingStore` covers the 500 and panic paths without a database.
 
 ## Web structure (`web/`)
 

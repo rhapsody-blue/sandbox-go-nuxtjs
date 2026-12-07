@@ -1,13 +1,13 @@
-# Generates the request/response types and the strict net/http server
-# interface from the API contract. Run `make generate` after editing
+# Generates the contract's models and the net/http routing (path parameters
+# included) from the API contract. Run `make generate` after editing
 # ../openapi/openapi.yaml.
+#
+# The strict server is not used: it decodes request bodies into typed structs
+# before the handler runs, so `{"title": 1}` would become "Malformed JSON"
+# instead of the field-level issues the other sandboxes return. Handlers parse
+# bodies themselves (internal/task/input.go).
 package: apigen
 output: internal/apigen/apigen.gen.go
 generate:
   models: true
   std-http-server: true
-  strict-server: true
-output-options:
-  # Optional nullable fields become nullable.Nullable[T], so a PUT can tell an
-  # omitted field from an explicit null.
-  nullable-type: true
