@@ -13,6 +13,7 @@
       "Bash(docker compose run --rm --no-deps api go vet *)",
       "Bash(docker compose run --rm --no-deps web pnpm generate:api *)",
       "Bash(docker compose run --rm --no-deps web pnpm exec nuxi typecheck *)",
+      "Bash(docker compose run --rm api make *)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)",
