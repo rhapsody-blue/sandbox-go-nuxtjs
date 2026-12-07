@@ -25,7 +25,7 @@ Where things come from:
 | --- | --- | --- |
 | 0 | Compose, API skeleton (`/api/health`), Nuxt skeleton (layout, dev proxy), OpenAPI contract and code generation | Done |
 | 1 | Task CRUD API (migration, sqlc, validation, seed) and Go integration tests | Done |
-| 2 | Nuxt CRUD screens ported from the inertia sandbox, Vitest | |
+| 2 | Nuxt CRUD screens ported from the inertia sandbox, Vitest | Done |
 | 3 | Lint / vulnerability checks, generated-code drift checks, docs | |
 
 Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, production Dockerfile, Storybook, CI, `priority` / `dueDate` UI.
@@ -92,9 +92,29 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
 
 ## Web structure (`web/`)
 
-- `nuxt.config.ts`: `ssr: false`, Tailwind via `@tailwindcss/vite`, components auto-registered without path prefixes (`<PageContent>`, not `<LayoutPageContent>`), and the `/api` dev proxy.
-- `app/app.vue`: `<NuxtLayout>` + `<NuxtPage>`.
-- `app/layouts/default.vue`: the sidebar layout, ported from the inertia sandbox's `AppLayout.vue` without the user menu.
+- `nuxt.config.ts`: `ssr: false`, Tailwind via `@tailwindcss/vite`, components auto-registered without path prefixes (`<PageContent>`, not `<LayoutPageContent>`), and the `/api` dev proxy. `pnpm generate` builds a static SPA (`.output/public`).
+- `app/app.vue`: `<NuxtLayout>` + `<NuxtPage>`, and the title template ("<page> | Task Manager", or "Task Manager" for the list).
+- `app/layouts/default.vue`: the sidebar layout, ported from the inertia sandbox's `AppLayout.vue` without the user menu, plus the shared `<ConfirmDialog>`.
 - `app/assets/css/main.css`: Tailwind entry and theme tokens (copied from the inertia sandbox).
-- `app/utils/`: auto-imported helpers. `ui.ts` (button / field / card class sets), `routes.ts` (client paths), `api.ts` (typed API client and `Task` / `TaskStatus` types).
-- `app/pages/index.vue`: Phase 0 placeholder that shows the API health through the proxy.
+- `app/utils/` (auto-imported):
+  - `api.ts`: the `openapi-fetch` client, `Task` / `TaskStatus` / `ValidationIssue` types from the generated `app/types/api.d.ts`, `ApiError` (message, status, issues), `unwrap()` (result → data or ApiError), and `toApiError()` / `isNotFound()`. `useAsyncData` wraps thrown errors in a `NuxtError` whose `cause` is the original, so code that inspects `error.value` must go through `toApiError()`; `instanceof ApiError` alone fails.
+  - `task-api.ts`: `listTasks`, `getTask`, `createTask`, `updateTask`, `deleteTask`. Pages call these, so tests replace them with `mockNuxtImport`.
+  - `task.ts`: status labels and options, length limits, `validateTaskForm()` (the API's rules and messages; code points via `[...text].length`), and `descriptionOrNull()`.
+  - `confirm.ts`: `requestConfirm()` / `pendingConfirm` for the dialog (named so the auto-import does not shadow `window.confirm`).
+  - `ui.ts` (button / field / card class sets), `routes.ts` (client paths).
+- `app/components/`: ported from the inertia sandbox with Inertia replaced by `NuxtLink` and props / emits.
+  - `layout/`: `PageContent`, `PageHeader`, `BackLink`.
+  - `ui/`: `AlertMessage`, `ConfirmDialog` (`<dialog>`), `ErrorMessage` ("An unexpected error occurred. Please try again." + optional Retry), `LoadingState`.
+  - `tasks/`: `StatusBadge`, `TaskRow`, `DeleteTaskButton` (asks via `requestConfirm`, then emits `confirm`; the page deletes), `TaskNotFound`, `TaskForm`.
+  - `TaskForm` validates on the client, then awaits the page's `save(values)`. An `ApiError` with issues (400) goes to the fields (`aria-invalid` / `aria-describedby`); any other error shows the alert above the form. `novalidate` lets these messages replace the browser's bubbles.
+- `app/pages/`:
+  - `index.vue`: list (newest first), empty state, delete from a row (a 404 just refreshes), error with Retry (`refresh()`).
+  - `tasks/new.vue`: creates (a blank description is omitted, so it is stored as null), then goes to the task.
+  - `tasks/[id]/index.vue`: detail, delete (then the list), "Task not found." for a 404, error with Retry otherwise.
+  - `tasks/[id]/edit.vue`: edit form (a blank description is sent as null). A 404 while loading or saving shows "Task not found.".
+  - Data loads with `useAsyncData` without `await`, so pages render at once with `LoadingState`.
+- `app/error.vue`: Nuxt's error page. 404 (unknown route) is "Page not found" without the sidebar; other errors show the sidebar layout and a Retry that reloads the page.
+- Tests (`test/`, Vitest with `@nuxt/test-utils` in the `nuxt` environment on happy-dom, so auto-imports work):
+  - `utils/`: validation, `unwrap`, `isNotFound` (including the wrapped `NuxtError`).
+  - `components/`: `StatusBadge`, `TaskForm` (client validation, API issues, other errors), `DeleteTaskButton` with `ConfirmDialog`. happy-dom has no modal `<dialog>`, so tests resolve `pendingConfirm` directly.
+  - `pages/`: list and detail pages with `mockNuxtImport` for the task API calls; `clearNuxtData()` between tests.

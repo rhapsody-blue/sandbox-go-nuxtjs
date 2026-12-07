@@ -9,7 +9,10 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "generate:api": "openapi-typescript ../openapi/openapi.yaml -o app/types/api.d.ts"
+    "generate:api": "openapi-typescript ../openapi/openapi.yaml -o app/types/api.d.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "nuxi typecheck"
   },
   "dependencies": {
     "@lucide/vue": "^1.88.0",
@@ -21,9 +24,13 @@
     "vue-router": "^5.6.1"
   },
   "devDependencies": {
+    "@nuxt/test-utils": "^4.4.0",
     "@types/node": "^26.6.11",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
     "openapi-typescript": "^7.13.0",
     "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.4.0"
   }
 }

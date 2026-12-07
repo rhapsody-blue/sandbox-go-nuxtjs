@@ -57,6 +57,16 @@ Vet and test without the test database (the database tests skip):
 docker compose run --rm --no-deps api make check
 ```
 
+SPA tests (Vitest with `@nuxt/test-utils`) and the type check:
+
+```sh
+docker compose run --rm --no-deps web pnpm test
+```
+
+```sh
+docker compose run --rm --no-deps web pnpm typecheck
+```
+
 ## Code generation
 
 After editing `openapi/openapi.yaml`, `api/db/queries`, or `api/db/migrations`, regenerate and commit the results. `make generate` runs oapi-codegen and sqlc; `pnpm generate:api` updates the SPA's types from the contract:

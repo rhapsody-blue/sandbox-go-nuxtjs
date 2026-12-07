@@ -2,7 +2,8 @@
 import { Check, ListTodo } from '@lucide/vue'
 
 // Sidebar layout, ported from sandbox-rails-vuejs-inertia (layouts/AppLayout.vue)
-// without the user menu (this sandbox has no authentication).
+// without the user menu (this sandbox has no authentication). The shared
+// confirmation dialog stays mounted across page visits.
 </script>
 
 <template>
@@ -34,4 +35,6 @@ import { Check, ListTodo } from '@lucide/vue'
       <slot />
     </main>
   </div>
+
+  <ConfirmDialog />
 </template>
