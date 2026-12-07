@@ -1,0 +1,22 @@
+# Local notes and plans (never committed)
+/tmp/
+
+# Go
+/api/tmp/
+
+# Nuxt
+/web/.nuxt/
+/web/.output/
+/web/.data/
+/web/.nitro/
+/web/.cache/
+/web/dist/
+node_modules/
+.pnpm-store/
+
+# OS / editors
+.DS_Store
+.env
+.env.*
+!.env.example
+.claude/settings.local.json

@@ -1,0 +1,21 @@
+# Hot reload for `docker compose up api`: rebuilds and restarts on Go changes.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/api ./cmd/api"
+  entrypoint = ["./tmp/api"]
+  include_ext = ["go"]
+  exclude_dir = ["tmp"]
+  exclude_regex = ["_test\\.go$"]
+  delay = 500
+  # Bind-mounted sources may not deliver file events on every Docker host.
+  poll = true
+  poll_interval = 1000
+  stop_on_error = true
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true

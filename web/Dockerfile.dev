@@ -1,0 +1,7 @@
+# Development and test image for the Nuxt SPA. The host needs no Node.js.
+FROM node:26.14.0-bookworm-slim
+
+# Node.js 25+ no longer ships Corepack, so install pnpm directly (pinned).
+RUN npm install -g pnpm@12.26.0
+
+WORKDIR /app/web

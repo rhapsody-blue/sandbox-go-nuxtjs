@@ -1,0 +1,13 @@
+# Generates the request/response types and the strict net/http server
+# interface from the API contract. Run `make generate` after editing
+# ../openapi/openapi.yaml.
+package: apigen
+output: internal/apigen/apigen.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  # Optional nullable fields become nullable.Nullable[T], so a PUT can tell an
+  # omitted field from an explicit null.
+  nullable-type: true

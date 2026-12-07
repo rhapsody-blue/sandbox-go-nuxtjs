@@ -1,0 +1,117 @@
+name: sandbox-go-nuxtjs
+
+x-api-common: &api-common
+  build:
+    context: ./api
+    dockerfile: Dockerfile.dev
+  working_dir: /app/api
+  volumes:
+    - .:/app
+    # Module and build caches stay out of the bind mount.
+    - go_mod:/go/pkg/mod
+    - go_build:/root/.cache/go-build
+  environment:
+    PORT: "8080"
+    LOG_LEVEL: ${LOG_LEVEL:-debug}
+    DATABASE_URL: postgres://postgres:postgres@postgres:5432/sandbox_go_nuxtjs_development?sslmode=disable
+    TEST_DATABASE_URL: postgres://postgres:postgres@postgres-test:5432/sandbox_go_nuxtjs_test?sslmode=disable
+
+x-web-common: &web-common
+  build:
+    context: ./web
+    dockerfile: Dockerfile.dev
+  working_dir: /app/web
+  volumes:
+    - .:/app
+    # Linux node_modules and the pnpm store stay out of the bind mount.
+    - web_node_modules:/app/web/node_modules
+    - pnpm_store:/pnpm-store
+  environment:
+    pnpm_config_store_dir: /pnpm-store
+
+services:
+  # Go API with hot reload (air).
+  api:
+    <<: *api-common
+    command: ["air", "-c", ".air.toml"]
+    ports:
+      - "3007:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Nuxt dev server (SPA). Proxies /api to the api service.
+  web:
+    <<: *web-common
+    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm dev"]
+    environment:
+      pnpm_config_store_dir: /pnpm-store
+      API_PROXY_TARGET: http://api:8080/api
+    ports:
+      - "3006:3000"
+    depends_on:
+      api:
+        condition: service_started
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sandbox_go_nuxtjs_development
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Throwaway database for integration tests (no volume, no host port).
+  postgres-test:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sandbox_go_nuxtjs_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    profiles: ["test"]
+
+  # Swagger UI for openapi/openapi.yaml; proxies /api/ to the API so "Try it out" works.
+  openapi:
+    image: swaggerapi/swagger-ui:v5.32.0
+    environment:
+      SWAGGER_JSON: /app/openapi.yaml
+    ports:
+      - "8083:8080"
+    volumes:
+      - ./openapi/openapi.yaml:/app/openapi.yaml:ro
+      - ./docker/openapi.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      api:
+        condition: service_started
+
+  # One-off Go test runner: `docker compose --profile test run --rm test [go test args]`.
+  test:
+    <<: *api-common
+    entrypoint: ["go", "test"]
+    command: ["./..."]
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    profiles: ["test"]
+
+volumes:
+  postgres_data:
+  go_mod:
+  go_build:
+  web_node_modules:
+  pnpm_store:
