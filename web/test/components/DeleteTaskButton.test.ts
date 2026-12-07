@@ -12,7 +12,10 @@ const Harness = defineComponent({
   emits: ['confirm'],
   setup(_, { emit }) {
     return () => [
-      h(DeleteTaskButton, { task: buildTask({ title: 'Old task' }), onConfirm: () => emit('confirm') }),
+      h(DeleteTaskButton, {
+        task: buildTask({ title: 'Old task' }),
+        onConfirm: () => emit('confirm'),
+      }),
       h(ConfirmDialog),
     ]
   },

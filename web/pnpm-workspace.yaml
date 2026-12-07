@@ -2,6 +2,15 @@
 allowBuilds:
   esbuild: true
 
+# Added by `pnpm audit --fix`: patched versions of transitive build and test
+# tooling (nitropack > archiver / @vercel/nft > @mapbox/node-pre-gyp, and
+# @vue/test-utils > js-beautify). Remove when those dependencies update.
+overrides:
+  glob@<=14.0.5: ^14.0.6
+  minimatch@>=7.0.0 <11.0.1: ^11.0.1
+  minimatch@>=7.4.0 <=11.0.7: ^11.0.8
+  tar@<8.0.2: ^8.0.2
+
 # openapi-typescript 7 declares `typescript: ^5.x`, but works with TypeScript 6
 # (same generated output). Remove when it widens its peer range.
 peerDependencyRules:

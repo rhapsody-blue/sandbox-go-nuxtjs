@@ -59,11 +59,13 @@ describe('TaskForm', () => {
   })
 
   it('shows the issues of an API validation error on the fields', async () => {
-    const save = vi.fn().mockRejectedValue(
-      new ApiError('Request validation failed', 400, [
-        { path: 'status', message: 'Status must be one of TODO, IN_PROGRESS, DONE' },
-      ]),
-    )
+    const save = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError('Request validation failed', 400, [
+          { path: 'status', message: 'Status must be one of TODO, IN_PROGRESS, DONE' },
+        ]),
+      )
     const wrapper = await mountForm({ task: buildTask(), save })
 
     await wrapper.find('form').trigger('submit')

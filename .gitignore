@@ -10,7 +10,7 @@
 /web/.data/
 /web/.nitro/
 /web/.cache/
-/web/dist/
+/web/dist
 node_modules/
 .pnpm-store/
 

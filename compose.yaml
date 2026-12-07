@@ -1,6 +1,8 @@
 name: sandbox-go-nuxtjs
 
 x-api-common: &api-common
+  # One image for api and test, so rebuilding either updates both.
+  image: sandbox-go-nuxtjs-api-dev
   build:
     context: ./api
     dockerfile: Dockerfile.dev

@@ -6,7 +6,8 @@ const deletedWhileEditing = ref(false)
 const notFound = computed(() => deletedWhileEditing.value || isNotFound(error.value))
 
 useHead({
-  title: () => (notFound.value ? 'Task not found' : error.value && !task.value ? 'Error' : 'Edit task'),
+  title: () =>
+    notFound.value ? 'Task not found' : error.value && !task.value ? 'Error' : 'Edit task',
 })
 
 async function save(values: TaskFormValues) {

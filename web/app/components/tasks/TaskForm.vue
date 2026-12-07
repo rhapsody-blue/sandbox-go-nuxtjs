@@ -24,7 +24,9 @@ const processing = ref(false)
 
 // Messages for one field, e.g. "Title is required".
 function errorFor(field: keyof TaskFormValues): string | undefined {
-  const messages = issues.value.filter((issue) => issue.path === field).map((issue) => issue.message)
+  const messages = issues.value
+    .filter((issue) => issue.path === field)
+    .map((issue) => issue.message)
   return messages.length > 0 ? messages.join(', ') : undefined
 }
 

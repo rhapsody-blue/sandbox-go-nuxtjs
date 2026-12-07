@@ -25,7 +25,7 @@ var migrate = sync.OnceValue(func() error {
 	if err != nil {
 		return err
 	}
-	defer sqlDB.Close()
+	defer func() { _ = sqlDB.Close() }()
 	migrations, err := fs.Sub(db.Migrations, "migrations")
 	if err != nil {
 		return err

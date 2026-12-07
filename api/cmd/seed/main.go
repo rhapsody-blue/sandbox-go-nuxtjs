@@ -48,7 +48,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 
 	base := time.Now().UTC().Add(-time.Duration(len(samples)) * time.Second)
 	inserted := 0

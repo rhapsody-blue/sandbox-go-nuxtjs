@@ -1,0 +1,23 @@
+# golangci-lint v2. Run with `make lint` (formatting check included) or
+# `make lint-fix`. Generated code (apigen, dbgen) is skipped automatically.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - nilerr
+    - unconvert
+    - usestdlibvars
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/rhapsody-blue/sandbox-go-nuxtjs/api

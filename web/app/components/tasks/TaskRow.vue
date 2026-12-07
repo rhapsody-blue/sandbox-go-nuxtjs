@@ -19,7 +19,12 @@ const emit = defineEmits<{ delete: [] }>()
       <StatusBadge :status="task.status" />
     </td>
     <td class="py-2 pr-4 pl-2 text-right align-middle whitespace-nowrap">
-      <DeleteTaskButton :task="task" variant="icon" :disabled="deleting" @confirm="emit('delete')" />
+      <DeleteTaskButton
+        :task="task"
+        variant="icon"
+        :disabled="deleting"
+        @confirm="emit('delete')"
+      />
     </td>
   </tr>
 </template>

@@ -51,12 +51,6 @@ docker compose --profile test run --rm test
 
 Pass `go test` arguments to run a subset, e.g. `docker compose --profile test run --rm test -run TestHealth ./internal/httpapi`.
 
-Vet and test without the test database (the database tests skip):
-
-```sh
-docker compose run --rm --no-deps api make check
-```
-
 SPA tests (Vitest with `@nuxt/test-utils`) and the type check:
 
 ```sh
@@ -66,6 +60,32 @@ docker compose run --rm --no-deps web pnpm test
 ```sh
 docker compose run --rm --no-deps web pnpm typecheck
 ```
+
+## Quality checks
+
+Everything for the API: generated-code drift check, golangci-lint (with the gofmt / goimports check), tests against the test database, and govulncheck:
+
+```sh
+docker compose --profile test run --rm --entrypoint make test check
+```
+
+The same in the `api` container skips the database tests:
+
+```sh
+docker compose run --rm --no-deps api make check
+```
+
+Single steps: `make lint`, `make lint-fix` (applies fixes and formats), `make vuln`, `make generate-check`.
+
+Everything for the SPA: ESLint, Prettier check, type check, tests, generated-type drift check, and `pnpm audit`:
+
+```sh
+docker compose run --rm --no-deps web pnpm check
+```
+
+Single steps: `pnpm lint`, `pnpm lint:fix`, `pnpm format` (writes), `pnpm format:check`, `pnpm check:api`.
+
+`govulncheck` and `pnpm audit` need network access. Build the static SPA (`web/.output/public`) with `pnpm generate`.
 
 ## Code generation
 
@@ -85,6 +105,12 @@ After editing `web/package.json`, reinstall in the container:
 
 ```sh
 docker compose run --rm --no-deps web pnpm install
+```
+
+After editing `api/Dockerfile.dev`, rebuild the image (`api` and `test` share it):
+
+```sh
+docker compose build api
 ```
 
 ## Environment variables (API)

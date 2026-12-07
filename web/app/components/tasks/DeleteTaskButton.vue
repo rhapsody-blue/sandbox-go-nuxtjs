@@ -4,7 +4,11 @@ import { Trash } from '@lucide/vue'
 // `icon`: the list row's trash button. `button`: "Delete" on the detail page.
 // Asks for confirmation, then emits `confirm`; the page performs the delete.
 const props = withDefaults(
-  defineProps<{ task: Pick<Task, 'id' | 'title'>; variant?: 'icon' | 'button'; disabled?: boolean }>(),
+  defineProps<{
+    task: Pick<Task, 'id' | 'title'>
+    variant?: 'icon' | 'button'
+    disabled?: boolean
+  }>(),
   { variant: 'button', disabled: false },
 )
 const emit = defineEmits<{ confirm: [] }>()

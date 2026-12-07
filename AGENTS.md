@@ -26,7 +26,7 @@ Where things come from:
 | 0 | Compose, API skeleton (`/api/health`), Nuxt skeleton (layout, dev proxy), OpenAPI contract and code generation | Done |
 | 1 | Task CRUD API (migration, sqlc, validation, seed) and Go integration tests | Done |
 | 2 | Nuxt CRUD screens ported from the inertia sandbox, Vitest | Done |
-| 3 | Lint / vulnerability checks, generated-code drift checks, docs | |
+| 3 | Lint / vulnerability checks, generated-code drift checks, docs | Done |
 
 Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, production Dockerfile, Storybook, CI, `priority` / `dueDate` UI.
 
@@ -49,7 +49,7 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
   - `openapi`: Swagger UI on host port 8083. Its nginx template (`docker/openapi.conf.template`, from `sandbox-swift-axum`) proxies `/api/` to `api:8080`. The `openapi/` directory is mounted, not the file: a single-file bind mount keeps serving the old inode (or nothing) after an editor replaces `openapi.yaml`.
   - `test` (profile `test`): runs `go test -p 1` with the given arguments (default `./...`) against `postgres-test`. Only this service sets `TEST_DATABASE_URL`; without it the database tests skip, so `make check` in the `api` container runs just the rest.
 - Caches live in named volumes: `go_mod` (`/go/pkg/mod`), `go_build` (`/root/.cache/go-build`), `web_node_modules`, and `pnpm_store` (`pnpm_config_store_dir=/pnpm-store`, so pnpm never creates a store inside the bind mount).
-- `api/Dockerfile.dev` pins Go (`golang:1.27.4-bookworm`) and installs `air`, `oapi-codegen`, `goose`, and `sqlc` with `go install`. They are not `tool` directives in `go.mod`, so their large dependency graphs stay out of the API module. The goose library is a regular dependency only because the tests apply migrations with it.
+- `api/Dockerfile.dev` pins Go (`golang:1.27.4-bookworm`) and installs `air`, `oapi-codegen`, `goose`, `sqlc`, `golangci-lint`, and `govulncheck` with `go install`. `api` and `test` share the image `sandbox-go-nuxtjs-api-dev`, so rebuilding either updates both. They are not `tool` directives in `go.mod`, so their large dependency graphs stay out of the API module. The goose library is a regular dependency only because the tests apply migrations with it.
 - `web/Dockerfile.dev` pins Node.js 26 and installs pnpm with npm (Node.js 25+ ships no Corepack). `web/pnpm-workspace.yaml` allows only esbuild's install script.
 - TypeScript is pinned to 6.0 (as in `sandbox-rails-vuejs-inertia`) because `vue-tsc` (Volar, `typescript <7`) does not support TypeScript 7 yet. `openapi-typescript` 7 declares `typescript ^5.x` but produces the same output on 6, so `pnpm-workspace.yaml` allows 6 through `peerDependencyRules`.
 - `@types/node` is a dev dependency for `nuxt.config.ts` (`process.env`); `pnpm exec nuxi typecheck` type-checks the app and the config.
@@ -64,6 +64,17 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
 - Responses use hand-written structs in `internal/httpapi/response.go` instead of `apigen.Task`, for the millisecond timestamp format and the `path`-then-`message` key order of issues. Keep them in step with the contract.
 - Nuxt: `pnpm generate:api` runs openapi-typescript and writes `web/app/types/api.d.ts`. `web/app/utils/api.ts` wraps it in an `openapi-fetch` client with `baseUrl: '/api'`.
 - Generated files are committed. After editing the contract, run both generators in the same change.
+- Drift checks: `make generate-check` regenerates in place and fails if `internal/apigen`, `internal/dbgen`, `go.mod`, or `go.sum` differ from Git (or gain untracked files). `pnpm check:api` writes openapi-typescript's output to `node_modules/.cache/api.d.ts` and `diff`s it against `app/types/api.d.ts` (the `web` image has no Git).
+
+## Quality checks
+
+- API (`api/Makefile`): `make check` runs `generate-check`, `lint`, `test`, and `vuln`. Run it in the `test` service (`--entrypoint make`) to include the database tests.
+  - `api/.golangci.yml` (golangci-lint v2): the `standard` linters (govet, errcheck, staticcheck, unused, ineffassign) plus bodyclose, errorlint, misspell, nilerr, unconvert, usestdlibvars; gofmt and goimports (local prefix: the module path) as formatters. `make lint` also fails on formatting diffs; `go vet` and `gofmt` need no separate step.
+  - `govulncheck` reports known vulnerabilities in reachable code.
+- SPA (`web/package.json`): `pnpm check` runs `lint`, `format:check`, `typecheck`, `test`, `check:api`, and `audit`.
+  - ESLint: `@nuxt/eslint` generates `.nuxt/eslint.config.mjs` (Vue, TypeScript, Nuxt auto-import globals, created by `nuxt prepare` on install); `eslint.config.mjs` adds `eslint-config-prettier` and ignores the generated `app/types/api.d.ts`.
+  - Prettier (`.prettierrc.json`, as in the inertia sandbox): no semicolons, single quotes, width 100, `prettier-plugin-tailwindcss` sorting classes against `app/assets/css/main.css`.
+  - `pnpm audit`: `pnpm-workspace.yaml` overrides `glob`, `minimatch`, and `tar` to patched versions (added by `pnpm audit --fix`; they come from Nitro's build tooling and `@vue/test-utils` > `js-beautify`). Remove them when those dependencies update.
 
 ## Database
 
@@ -94,7 +105,7 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
 
 - `nuxt.config.ts`: `ssr: false`, Tailwind via `@tailwindcss/vite`, components auto-registered without path prefixes (`<PageContent>`, not `<LayoutPageContent>`), and the `/api` dev proxy. `pnpm generate` builds a static SPA (`.output/public`).
 - `app/app.vue`: `<NuxtLayout>` + `<NuxtPage>`, and the title template ("<page> | Task Manager", or "Task Manager" for the list).
-- `app/layouts/default.vue`: the sidebar layout, ported from the inertia sandbox's `AppLayout.vue` without the user menu, plus the shared `<ConfirmDialog>`.
+- `app/layouts/default.vue`: the sidebar layout, ported from the inertia sandbox's `AppLayout.vue` without the user menu, plus the shared `<ConfirmDialog>` inside the single root element (Nuxt layouts need one root; `vue/no-multiple-template-root`).
 - `app/assets/css/main.css`: Tailwind entry and theme tokens (copied from the inertia sandbox).
 - `app/utils/` (auto-imported):
   - `api.ts`: the `openapi-fetch` client, `Task` / `TaskStatus` / `ValidationIssue` types from the generated `app/types/api.d.ts`, `ApiError` (message, status, issues), `unwrap()` (result → data or ApiError), and `toApiError()` / `isNotFound()`. `useAsyncData` wraps thrown errors in a `NuxtError` whose `cause` is the original, so code that inspects `error.value` must go through `toApiError()`; `instanceof ApiError` alone fails.

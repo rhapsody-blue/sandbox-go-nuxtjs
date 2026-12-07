@@ -7,6 +7,8 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   telemetry: false,
+  // Generates .nuxt/eslint.config.mjs (Vue, TypeScript, auto-import globals) for eslint.config.mjs.
+  modules: ['@nuxt/eslint'],
   css: ['~/assets/css/main.css'],
   components: [{ path: '~/components', pathPrefix: false }],
   app: {

@@ -34,7 +34,7 @@ import { Check, ListTodo } from '@lucide/vue'
     <main class="min-h-screen md:ml-56">
       <slot />
     </main>
-  </div>
 
-  <ConfirmDialog />
+    <ConfirmDialog />
+  </div>
 </template>
