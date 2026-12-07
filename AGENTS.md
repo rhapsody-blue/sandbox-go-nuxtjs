@@ -50,7 +50,8 @@ Out of scope: authentication, JSON logs, E2E tests, Git hooks, Dev Container, pr
 - Caches live in named volumes: `go_mod` (`/go/pkg/mod`), `go_build` (`/root/.cache/go-build`), `web_node_modules`, and `pnpm_store` (`pnpm_config_store_dir=/pnpm-store`, so pnpm never creates a store inside the bind mount).
 - `api/Dockerfile.dev` pins Go (`golang:1.27.4-bookworm`) and installs `air`, `oapi-codegen`, `goose`, and `sqlc` with `go install`. They are not `tool` directives in `go.mod`, so their large dependency graphs stay out of the API module.
 - `web/Dockerfile.dev` pins Node.js 26 and installs pnpm with npm (Node.js 25+ ships no Corepack). `web/pnpm-workspace.yaml` allows only esbuild's install script.
-- TypeScript is pinned to 5.9 because `vue-tsc` (Volar) and `openapi-typescript` do not support TypeScript 7 yet.
+- TypeScript is pinned to 6.0 (as in `sandbox-rails-vuejs-inertia`) because `vue-tsc` (Volar, `typescript <7`) does not support TypeScript 7 yet. `openapi-typescript` 7 declares `typescript ^5.x` but produces the same output on 6, so `pnpm-workspace.yaml` allows 6 through `peerDependencyRules`.
+- `@types/node` is a dev dependency for `nuxt.config.ts` (`process.env`); `pnpm exec nuxi typecheck` type-checks the app and the config.
 - API environment: `PORT` (default 8080), `LOG_LEVEL` (`debug` / `info` / `warn` / `error`, default `info`; Compose sets `debug`), `DATABASE_URL`, `TEST_DATABASE_URL`.
 
 ## API contract and code generation
